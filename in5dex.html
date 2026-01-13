@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SoundVolume</title>
+<style>
+* { box-sizing: border-box; }
+body { margin:0; background:#0b0b0b; color:white; font-family:Arial; text-align:center; padding-top:40px; min-height:100vh; display:flex; flex-direction:column; justify-content:center;}
+h1{font-size:28px;margin-bottom:20px;}
+input,button{width:90%; max-width:350px; margin:10px auto; padding:12px; font-size:16px; border-radius:10px;}
+button{background:#0088cc; border:none; color:white; cursor:pointer;}
+.circle{width:240px;height:240px;border-radius:50%;border:4px solid #444;margin:20px auto;display:none;overflow:hidden;cursor:pointer;}
+.circle.playing{animation:spin 6s linear infinite;}
+@keyframes spin{from{transform:rotate(0);} to{transform:rotate(360deg);}}
+.link{color:#bbb; font-size:14px; margin-top:10px; word-break:break-all;}
+.label{font-size:14px;color:#aaa;margin-top:4px;}
+</style>
+</head>
+<body>
+
+<h1>SoundVolume</h1>
+
+<div id="uploadSection">
+  <div class="label">Загрузите Картинку:</div>
+  <input type="file" id="imageInput" accept="image/*"><br>
+  <div class="label">Загрузите Музыку:</div>
+  <input type="file" id="audioInput" accept="audio/*"><br>
+  <button onclick="uploadAll()">СОХРАНИТЬ & ОБЗОР</button>
+</div>
+
+<div class="circle" id="circle">
+  <img id="tagImage" style="width:100%;height:100%;object-fit:cover;">
+</div>
+
+<button id="tgBtn" style="display:none;" onclick="openTG()">МОЙ TELEGRAM 🚀</button>
+<div class="link" id="shareLink"></div>
+
+<audio id="player" loop></audio>
+
+<!-- Firebase JS -->
+<script type="module">
+// 🔹 Импорт Firebase (обязательно type="module")
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
+import { getFirestore, doc, setDoc, getDoc } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
+import { getStorage, ref, uploadBytes, getDownloadURL } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-storage.js";
+
+// 🔹 Вставьте сюда свои данные Firebase
+const firebaseConfig = {
+  apiKey: "ВАШ_APIKEY",
+  authDomain: "ВАШ_AUTHDOMAIN",
+  projectId: "ВАШ_PROJECTID",
+  storageBucket: "ВАШ_BUCKET.appspot.com",
+  messagingSenderId: "ВАШ_SENDER",
+  appId: "ВАШ_APPID"
+};
+
+const app = initializeApp(firebaseConfig);
+const db = getFirestore(app);
+const storage = getStorage(app);
+
+// HTML элементы
+const circle = document.getElementById("circle");
+const player = document.getElementById("player");
+const tgBtn = document.getElementById("tgBtn");
+const shareLink = document.getElementById("shareLink");
+
+let currentID = location.hash.replace("#","");
+let started = false;
+
+function openTG(){
+  window.open("https://t.me/biskvit701","_blank");
+}
+
+// 🔹 Загрузка файлов на Firebase
+async function uploadAll(){
+  const imgFile = document.getElementById("imageInput").files[0];
+  const audioFile = document.getElementById("audioInput").files[0];
+  if(!imgFile || !audioFile) return alert("Загрузите Картинку и Музыку");
+
+  // Создаём уникальный ID если нет
+  if(!currentID){
+    currentID = Math.random().toString(36).substr(2,8);
+    location.hash = currentID;
+  }
+
+  // Загрузка картинки
+  const imgRef = ref(storage, `${currentID}/image`);
+  await uploadBytes(imgRef,imgFile);
+  const imgURL = await getDownloadURL(imgRef);
+
+  // Загрузка музыки
+  const audioRef = ref(storage, `${currentID}/audio`);
+  await uploadBytes(audioRef,audioFile);
+  const audURL = await getDownloadURL(audioRef);
+
+  // Сохраняем в Firestore
+  await setDoc(doc(db,"tags",currentID),{ image: imgURL, audio: audURL });
+
+  showTag(imgURL,audURL);
+}
+
+// 🔹 Отображение тега
+function showTag(imgURL,audURL){
+  document.getElementById("tagImage").src = imgURL;
+  player.src = audURL;
+  document.getElementById("uploadSection").style.display="none";
+  circle.style.display="block";
+  tgBtn.style.display="block";
+  shareLink.textContent = "Ссылка: " + location.href;
+
+  // запуск музыки один раз
+  circle.onclick = ()=>{
+    if(started) return;
+    player.play();
+    circle.classList.add("playing");
+    started = true;
+  };
+}
+
+// 🔹 Проверка существующего тега по ссылке
+if(currentID){
+  (async()=>{
+    const docSnap = await getDoc(doc(db,"tags",currentID));
+    if(docSnap.exists()){
+      const data = docSnap.data();
+      showTag(data.image,data.audio);
+    }
+  })();
+}
+</script>
+
+</body>
+</html>
